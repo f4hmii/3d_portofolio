@@ -1,0 +1,67 @@
+/* Tombol tema dan bahasa di navbar. */
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; z-index: 10; }
+.preference-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 36px; height: 36px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: transparent;
+  color: var(--ink-3); font: 500 11px var(--mono); cursor: pointer;
+  transition: border-color .25s, color .25s;
+}
+.preference-toggle:hover { border-color: var(--border-strong); color: var(--text); }
+.preference-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.preference-toggle .is-active { color: var(--accent); }
+#theme-toggle { padding: 0; }
+#theme-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* Ikon menunjukkan tema yang akan dituju. */
+.icon-moon, [data-theme="light"] .icon-sun { display: none; }
+[data-theme="light"] .icon-moon { display: block; }
+
+/* Layar kecil: menu turun ke baris sendiri supaya semua tombol muat di navbar. */
+@media (max-width: 820px) {
+  .topbar nav {
+    position: absolute; top: 100%; left: 0; right: 0; height: 46px; margin: 0; padding: 0 20px;
+    justify-content: space-between; background: var(--bg); border-block: 1px solid var(--hairline);
+  }
+  .topbar .nav-link { white-space: nowrap; }
+  header.topbar.is-collapsed nav { transform: translateY(-8px); }
+}
+@media (max-width: 680px) { .topbar nav { height: 38px; } }
+@media (max-width: 370px) { .topbar nav { padding: 0 12px; } }
+
+/* Tema terang: hanya token dan beberapa warna yang ditulis langsung di CSS lain. */
+:root { color-scheme: dark; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f7f9; --panel: #ffffff; --panel2: #eceff3; --surf: #e3e7ed;
+  --line: #d3d9e1; --line-strong: #b9c2cd; --accent: #0f756c;
+  --text: #12161c; --ink-2: #323b47; --ink-3: #4a5462; --ink-4: #586270;
+  --hairline: #0000001a; --border: #00000033; --border-strong: #00000066;
+}
+[data-theme="light"] .site-loader { background: var(--bg); }
+[data-theme="light"] .grain { opacity: .03; }
+[data-theme="light"] .hero-social:is(:hover, :focus-visible) { box-shadow: 0 8px 20px #1a243320; }
+[data-theme="light"] .hero-social:not(:hover, :focus-visible) { background: #ffffffb3; }
+[data-theme="light"] .initiate-panel { box-shadow: 0 24px 60px #1a24331f; }
+[data-theme="light"] .hud { --hud-label: #0b6a94; --hud-title: var(--text); --hud-body: var(--ink-2); --hair: #0000001f; }
+[data-theme="light"] .hud-watermark { color: #0000000a; }
+[data-theme="light"] .tech-rail-row { background: linear-gradient(90deg, #0f756c14, #ffffffb8); }
+[data-theme="light"] .tech-rail-row.is-active { background: linear-gradient(90deg, color-mix(in srgb, var(--brand, #46b3a8) 30%, transparent), #fffffff2); }
+[data-theme="light"] .tech-info { background: linear-gradient(180deg, #ffffffb8, #ffffff80); }
+[data-theme="light"] .tech-ambient { background: radial-gradient(46% 40% at 50% 76%, color-mix(in srgb, var(--brand, #46b3a8) 20%, transparent), transparent 72%); }
+[data-theme="light"] .workflow-mark { color: #fff; }
+[data-theme="light"] {
+  .iso-t { fill: #ffffff; stroke: #b4bec9; }
+  .iso-l { fill: #e1e6ec; stroke: #b4bec9; }
+  .iso-r { fill: #cfd6de; stroke: #b4bec9; }
+  .iso-raised .iso-t { fill: #f4f7fa; stroke: #97a4b2; }
+  .iso-raised .iso-l { fill: #d3dae2; stroke: #97a4b2; }
+  .iso-raised .iso-r { fill: #bfc8d2; stroke: #97a4b2; }
+  .iso-accent .iso-t { fill: #46b3a8; stroke: #2d7d75; }
+  .iso-accent .iso-l { fill: #2f8f85; stroke: #2d7d75; }
+  .iso-accent .iso-r { fill: #27766e; stroke: #2d7d75; }
+  .iso-soft { fill: #9aa7b5; }
+  .iso-wire { stroke: #94a1af; }
+  .iso-pulse { stroke: #0f756c; }
+  .iso-mark { stroke: #5a6675; }
+  .iso-dim { stroke: #8591a0; }
+}

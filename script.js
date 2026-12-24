@@ -74,7 +74,8 @@ camera.position.set(-2.5, 8.5, 5.8);
 camera.lookAt(0, 0, 0);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2));
+const basePixelRatio = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2);
+renderer.setPixelRatio(basePixelRatio);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -105,6 +106,169 @@ floor.position.y = -0.58;
 floor.receiveShadow = true;
 scene.add(floor);
 
+// Grid lantai perspektif: satu tekstur canvas, bukan shader — garisnya digambar
+// lalu dimasker radial supaya menghilang ke tepi, dan bagian tengah dihapus
+// sehingga terbaca sebagai bayangan kontak di bawah meja.
+const gridPlane = (() => {
+  const size = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const step = size / 24;
+  ctx.strokeStyle = "rgba(70, 179, 168, .42)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 24; i += 1) {
+    const p = Math.round(i * step) + 0.5;
+    ctx.moveTo(p, 0); ctx.lineTo(p, size);
+    ctx.moveTo(0, p); ctx.lineTo(size, p);
+  }
+  ctx.stroke();
+  ctx.globalCompositeOperation = "destination-out";
+  const shadow = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size * 0.19);
+  shadow.addColorStop(0, "rgba(0,0,0,.92)");
+  shadow.addColorStop(0.6, "rgba(0,0,0,.45)");
+  shadow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = shadow;
+  ctx.fillRect(0, 0, size, size);
+  const fade = ctx.createRadialGradient(size / 2, size / 2, size * 0.2, size / 2, size / 2, size * 0.5);
+  fade.addColorStop(0, "rgba(0,0,0,1)");
+  fade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = "source-over";
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(52, 52),
+    new THREE.MeshBasicMaterial({
+      map: texture, transparent: true, opacity: 0.55, depthWrite: false,
+      blending: THREE.AdditiveBlending, toneMapped: false,
+    }),
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = -0.575;
+  scene.add(mesh);
+  window.keyboardGridPlane = mesh;
+  return mesh;
+})();
+
+// ── Ruangan latar: panel dinding, rak melayang, dan bar LED vertikal ──────────
+// Semua rendah kontras dan berada di belakang (z negatif), jadi terbaca sebagai
+// kedalaman ruangan, bukan objek yang bersaing dengan workstation.
+// Panel dinding: SATU bidang bertekstur, bukan 19 mesh garis. Material unlit
+// karena ruangan ini hanya siluet rendah kontras — PBR tidak membeli apa pun di
+// sini dan menambah shader+draw call yang terukur menurunkan frame rate.
+const makeWallTexture = (fill, line) => {
+  const size = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = fill;
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 12; i += 1) {
+    const p = Math.round((i * size) / 12) + 0.5;
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, size); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(size, p); ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+};
+const roomWallTexture = makeWallTexture("#101722", "rgba(86, 108, 134, .85)");
+
+const roomGroup = new THREE.Group();
+scene.add(roomGroup);
+window.keyboardRoom = roomGroup;
+
+const backWall = new THREE.Mesh(
+  new THREE.PlaneGeometry(30, 16),
+  new THREE.MeshBasicMaterial({ map: roomWallTexture, toneMapped: false, transparent: true, opacity: 0.9 }),
+);
+backWall.position.set(0, 5, -8.2);
+roomGroup.add(backWall);
+
+// Rak melayang di latar atas: satu papan + dua tiang + tiga blok, unlit.
+const shelfMaterial = new THREE.MeshBasicMaterial({ color: 0x232d3c, toneMapped: false });
+const shelf = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.14, 1.2), shelfMaterial);
+shelf.position.set(-4.4, 6.4, -6.6);
+roomGroup.add(shelf);
+for (const dx of [-3.2, 3.2]) {
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), shelfMaterial);
+  post.position.set(-4.4 + dx, 6.85, -6.6);
+  roomGroup.add(post);
+}
+for (const [dx, h, c] of [[-2.1, 0.7, 0x2b3749], [-1.2, 1.0, 0x35435a], [1.5, 0.55, 0x25303f]]) {
+  const block = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, h, 0.85),
+    new THREE.MeshBasicMaterial({ color: c, toneMapped: false }),
+  );
+  block.position.set(-4.4 + dx, 6.47 + h / 2, -6.6);
+  roomGroup.add(block);
+}
+
+// Bar LED vertikal di dinding: warnanya mengikuti tech aktif.
+const ledBars = [];
+function addLedBar(x, y, height, width, intensity) {
+  const material = new THREE.MeshBasicMaterial({
+    color: 0x46b3a8, transparent: true, opacity: intensity, toneMapped: false,
+  });
+  const bar = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  bar.position.set(x, y, -8.1);
+  roomGroup.add(bar);
+  ledBars.push(material);
+}
+addLedBar(-12.2, 6.4, 8, 0.2, 0.75);
+addLedBar(12.2, 6.4, 8, 0.2, 0.75);
+addLedBar(-7.6, 4.8, 5.0, 0.12, 0.5);
+addLedBar(7.6, 4.8, 5.0, 0.12, 0.5);
+
+// Latar ruangan (dinding, rak, LED, grid lantai) hanya tampil di section About.
+// Di Hero dan Tech Stack semuanya disembunyikan; opacity asli disimpan untuk fade.
+const roomMaterials = new Map();
+[roomGroup, gridPlane].forEach((root) => root.traverse((object) => {
+  if (!object.isMesh) return;
+  object.material.transparent = true;
+  roomMaterials.set(object.material, object.material.opacity);
+}));
+let roomReveal = 0;
+function setRoomReveal(value) {
+  roomGroup.visible = gridPlane.visible = value > 0.001;
+  roomMaterials.forEach((opacity, material) => { material.opacity = opacity * value; });
+}
+setRoomReveal(0);
+
+// Ruangan mengikuti tema halaman; workstation dan layarnya tidak berubah.
+const roomShelfMaterials = [...roomMaterials.keys()]
+  .filter((material) => material !== backWall.material && material !== gridPlane.material && !ledBars.includes(material))
+  .map((material) => ({ material, dark: material.color.clone() }));
+const lightShelfColor = new THREE.Color(0xf3f6f9);
+let lightWallTexture = null;
+function applySceneTheme() {
+  const light = document.documentElement.dataset.theme === "light";
+  if (light && !lightWallTexture) lightWallTexture = makeWallTexture("#e6eaef", "rgba(150, 163, 178, .75)");
+  backWall.material.map = light ? lightWallTexture : roomWallTexture;
+  roomShelfMaterials.forEach(({ material, dark }) => {
+    material.color.copy(dark);
+    if (light) material.color.lerp(lightShelfColor, 0.72);
+  });
+  // Blending aditif tidak terlihat di atas latar terang.
+  gridPlane.material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+  floor.material.opacity = light ? 0.2 : 0.4;
+}
+applySceneTheme();
+window.addEventListener("themechange", applySceneTheme);
+
+// Warna aksen aktif (dipasang technologies.js tiap tech berganti). Lampu meja,
+// LED, dan cincin kipas PC di-lerp ke warna ini, bukan diganti seketika.
+const techAccentTarget = new THREE.Color(0x46b3a8);
+const upAxis = new THREE.Vector3(0, 1, 0);
+let cameraOrbit = 0;
+
+
 const keyboard = new THREE.Group();
 scene.add(keyboard);
 // Move the case separately so the caps can land on a stationary board.
@@ -126,7 +290,6 @@ const keyboardHomePosition = new THREE.Vector3(0, 0, 0);
 const heroCameraPosition = new THREE.Vector3();
 const workspaceCameraPosition = new THREE.Vector3();
 const technologyCameraPosition = new THREE.Vector3();
-const monitorZoomCameraPosition = new THREE.Vector3();
 const monitorScreenCenter = new THREE.Vector3();
 const heroCameraTarget = new THREE.Vector3();
 const workspaceCameraTarget = new THREE.Vector3();
@@ -453,6 +616,11 @@ function updateInfoCardPose() {
   stage.classList.add("tech-card-tracked");
 }
 
+// Skala tampilan workstation. Geometri meja dibuat pada ukuran aslinya; grup
+// ini yang memperbesarnya supaya meja mengisi lebar bawah layar tanpa mengubah
+// satu pun koordinat kamera (framing tetap dihitung dari bounds asli).
+const workstationScale = window.keyboardWorkstationScale || 1.3;
+
 // The workstation is revealed as the keyboard travels into About.
 const workspace = new THREE.Group();
 workspace.scale.setScalar(0.001);
@@ -475,77 +643,231 @@ const charcoal = new THREE.MeshStandardMaterial({ color: 0x222720, roughness: 0.
 const graphite = new THREE.MeshStandardMaterial({ color: 0x343b34, roughness: 0.5, metalness: 0.38 });
 const monitorWhite = new THREE.MeshStandardMaterial({ color: 0xf5f7f6, roughness: 0.38, metalness: 0.08 });
 const monitorTrim = new THREE.MeshStandardMaterial({ color: 0xd8dedb, roughness: 0.5, metalness: 0.12 });
-const screenGlow = new THREE.MeshStandardMaterial({ color: 0x172b26, emissive: 0x1c624d, emissiveIntensity: 0.85, roughness: 0.3 });
+  // Unlit on purpose: a screen emits its own image, so the rendered pixels must
+  // equal the drawn texture. A lit/emissive material tints it and would make the
+  // handover to the DOM page show a colour step.
+  // transparent from the start: the opacity is animated during the handover to the page,
+  // and toggling .transparent per frame would recompile the shader every frame.
+  const screenGlow = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true });
+// Layar monitor selalu bertema gelap, seperti editor kode, apa pun tema halamannya.
+const screenPalette = { "--panel2": "#131720", "--surf": "#191e28", "--accent": "#46b3a8", "--text": "#e9edf2", "--ink-3": "#99a2ae" };
+const screenStyles = { getPropertyValue: (name) => screenPalette[name] || "" };
 const techScreenCanvas = document.createElement("canvas");
-techScreenCanvas.width = 1024;
-techScreenCanvas.height = 512;
+// Base size only: 640x324 keeps the editor at ~1:1 with the ~650x285 device px the panel
+// occupies on the desk, and to the panel's own 1.97 aspect. It is re-rasterised larger as
+// the camera flies in (see syncTechnologyScreenScale) so the text never goes soft.
+techScreenCanvas.width = 640;
+techScreenCanvas.height = 324;
 const techScreenContext = techScreenCanvas.getContext("2d");
 const techScreenTexture = new THREE.CanvasTexture(techScreenCanvas);
 techScreenTexture.colorSpace = THREE.SRGBColorSpace;
-techScreenTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-screenGlow.map = techScreenTexture;
-screenGlow.emissiveMap = techScreenTexture;
-screenGlow.color.setHex(0xffffff);
-screenGlow.emissive.setHex(0xffffff);
-screenGlow.emissiveIntensity = 0.34;
-screenGlow.needsUpdate = true;
-const screenLogoImages = technologies.map(({ name }) => {
-  const image = new Image();
-  image.onload = () => drawTechnologyScreen(performance.now());
-  image.src = window.TechStackLogos.get(name).src;
-  return image;
-});
-const screenChipSize = 88;
-const screenChipStep = 110;
-const screenTrackWidth = screenLogoImages.length * screenChipStep;
-let lastTechScreenFrame = -Infinity;
-function drawTechnologyScreen(timestamp = 0) {
-  const context = techScreenContext;
-  const width = techScreenCanvas.width;
-  context.clearRect(0, 0, width, techScreenCanvas.height);
-  const background = context.createLinearGradient(0, 0, width, techScreenCanvas.height);
-  background.addColorStop(0, "#0c1713");
-  background.addColorStop(1, "#10251c");
-  context.fillStyle = background;
-  context.fillRect(0, 0, width, techScreenCanvas.height);
-  context.fillStyle = "#b9ef83";
-  context.font = "500 19px 'DM Mono', monospace";
-  context.fillText("CAPABILITIES", 56, 72);
-  context.fillStyle = "#f0f5ea";
-  context.font = "600 44px Manrope, sans-serif";
-  context.fillText("Core Stack & Ecosystem", 56, 145);
-  context.fillStyle = "#92a797";
-  context.font = "20px 'DM Mono', monospace";
-  context.fillText("ENGINEERED FOR PERFORMANCE, SCALABILITY, AND PRODUCTION", 56, 190);
-  context.fillStyle = "rgba(185,239,131,.14)";
-  context.fillRect(56, 267, width - 112, 1);
-  context.save();
-  context.beginPath(); context.rect(32, 294, width - 64, 150); context.clip();
-  const offset = motionPreference.matches ? 0 : -((timestamp * 0.045) % screenTrackWidth);
-  for (const start of [offset, offset + screenTrackWidth]) {
-    let x = start;
-    screenLogoImages.forEach((logo) => {
-      if (x + screenChipSize > -20 && x < width + 20) {
-        context.fillStyle = "#f2f2e9";
-        context.beginPath(); context.roundRect(x, 314, screenChipSize, screenChipSize, 12);
-        context.fill();
-        if (logo.complete && logo.naturalWidth > 0) {
-          const scale = Math.min(66 / logo.naturalWidth, 66 / logo.naturalHeight);
-          const logoWidth = logo.naturalWidth * scale;
-          const logoHeight = logo.naturalHeight * scale;
-          context.drawImage(logo, x + (screenChipSize - logoWidth) / 2, 314 + (screenChipSize - logoHeight) / 2, logoWidth, logoHeight);
-        }
+// Max anisotropy: the panel is seen at an angle while the camera flies in, and the far
+// edge of a screen like this compresses several texels into one pixel without it.
+techScreenTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  screenGlow.map = techScreenTexture;
+
+  // Shared surface for every screen on the desk: the page's own background gradient, so
+  // no two panels can drift apart in colour and the handover to the page cannot show a
+  // seam. No scanline overlay — at these sizes a 1px line every 3px turns into a grey
+  // haze over whatever is drawn on top of it.
+  function paintScreenSurface(context, width, height) {
+    context.clearRect(0, 0, width, height);
+    const rootStyles = screenStyles;
+    const panel = rootStyles.getPropertyValue("--panel2").trim() || "#131720";
+    const surface = rootStyles.getPropertyValue("--surf").trim() || "#191e28";
+    // The same 125deg gradient the page paints, so no colour step at the swap.
+    const angle = (125 * Math.PI) / 180;
+    const dirX = Math.sin(angle);
+    const dirY = -Math.cos(angle);
+    const length = Math.abs(width * dirX) + Math.abs(height * dirY);
+    const background = context.createLinearGradient(
+      width / 2 - (dirX * length) / 2, height / 2 - (dirY * length) / 2,
+      width / 2 + (dirX * length) / 2, height / 2 + (dirY * length) / 2,
+    );
+    background.addColorStop(0, panel);
+    background.addColorStop(0.72, surface);
+    background.addColorStop(1, panel);
+    context.fillStyle = background;
+    context.fillRect(0, 0, width, height);
+  }
+  // The panel is 325 px wide on the desk and ~5x that while the camera flies in, so a fixed
+  // 1:1 canvas is either right at one end or soft at the other — and soft is what reads as
+  // "blurry". Re-rasterise the editor whenever the panel's device width crosses a step.
+  const techScreenBase = { width: 640, height: 324 };
+  const techScreenSteps = [1, 1.5, 2, 3];
+  let techScreenScale = 1;
+  function scaleCodeMetrics(metrics, scale) {
+    return {
+      fontSize: metrics.fontSize * scale,
+      lineHeight: metrics.lineHeight * scale,
+      firstLineY: metrics.firstLineY * scale,
+      gutterX: metrics.gutterX * scale,
+      codeX: metrics.codeX * scale,
+      activeLine: metrics.activeLine,
+    };
+  }
+  let techScreenAccent = "";
+  let techScreenKey = "";
+  function drawTechnologyScreen() {
+    paintScreenSurface(techScreenContext, techScreenCanvas.width, techScreenCanvas.height);
+    paintCodeEditor(techScreenContext, techScreenCanvas.width, techScreenCanvas.height,
+      monitorCodeLines, { ...scaleCodeMetrics(monitorCodeMetrics, techScreenScale), accent: techScreenAccent });
+    techScreenTexture.needsUpdate = true;
+  }
+  function syncTechnologyScreenScale(panelDeviceWidth) {
+    if (!panelDeviceWidth || panelDeviceWidth <= 0) return;
+    const ratio = panelDeviceWidth / techScreenBase.width;
+    let wanted = techScreenSteps[0];
+    for (const step of techScreenSteps) if (ratio >= step * 0.8) wanted = step;
+    if (wanted === techScreenScale) return;
+    techScreenScale = wanted;
+    techScreenCanvas.width = Math.round(techScreenBase.width * wanted);
+    techScreenCanvas.height = Math.round(techScreenBase.height * wanted);
+    drawTechnologyScreen();
+  }
+
+  // Code on the screens: real snippets, coloured from the page's own tokens so the scene
+  // cannot introduce a colour the rest of the site does not use. Each screen gets the type
+  // size its own panel can actually resolve — see the metrics below.
+  let monitorCodeLines = [
+    'import { db } from "./db";',
+    'import type { Project } from "@/t";',
+    'export async function projects(owner) {',
+    '  const { data, error } = await db',
+    '    .from("projects")',
+    '    .select("id, title, stack, url")',
+    '    .eq("owner_id", owner, { limit: 20 });',
+    '  if (error) throw error;',
+    '  return data as Project[];',
+    '}',
+  ];
+  const monitorCodeMetrics = {
+    fontSize: 20, lineHeight: 30, firstLineY: 34, gutterX: 40, codeX: 60, activeLine: 6,
+  };
+  // Both screens are small on the desk (the main panel is ~325x142 CSS px before the zoom),
+  // so legibility comes from FEW, LARGE lines: ten lines at 20px on a canvas that is ~1:1
+  // with the panel's device pixels. More lines would only shrink every glyph.
+  // Isi layar tegak: panel Explorer. [kedalaman, nama, folder?] per baris; nama file
+  // harus unik karena dicocokkan dengan keyboardTechScreen.file dari technologies.js.
+  const explorerRows = [
+    [0, "web", true],
+    [1, "Stack.tsx"],
+    [0, "api", true],
+    [1, "server.ts"],
+    [1, "routes.ts"],
+    [1, "db.ts"],
+    [0, "laravel", true],
+    [1, "Project.php"],
+    [0, "mobile", true],
+    [1, "stack.dart"],
+    [0, "database", true],
+    [1, "query.sql"],
+    [0, "request.js"],
+    [0, "package.json"],
+  ];
+  const codeKeywords = new Set([
+    "import", "from", "export", "async", "function", "const", "await", "return",
+    "if", "throw", "new", "type", "string", "Promise", "Map", "Error", "Record",
+  ]);
+  function paintCodeEditor(context, width, height, lines, metrics) {
+    const rootStyles = screenStyles;
+    const accent = metrics.accent || rootStyles.getPropertyValue("--accent").trim() || "#46b3a8";
+    const text = rootStyles.getPropertyValue("--text").trim() || "#e9edf2";
+    const dim = rootStyles.getPropertyValue("--ink-3").trim() || "#99a2ae";
+    const { fontSize, lineHeight, firstLineY, gutterX, codeX, activeLine } = metrics;
+    context.font = `500 ${fontSize}px "DM Mono", ui-monospace, SFMono-Regular, monospace`;
+    context.textBaseline = "middle";
+    lines.forEach((line, index) => {
+      const y = firstLineY + index * lineHeight;
+      if (y > height - lineHeight / 2) return;
+      if (index === activeLine) {
+        context.fillStyle = "rgba(255,255,255,.035)";
+        context.fillRect(0, y - lineHeight / 2, width, lineHeight);
       }
-      x += screenChipStep;
+      context.fillStyle = dim;
+      context.textAlign = "right";
+      context.fillText(String(index + 1), gutterX, y);
+      context.textAlign = "left";
+      let x = codeX;
+      // Quotes kept whole so a string is one coloured run, like any editor.
+      const parts = line.match(/(\"[^\"]*\"|'[^']*'|[A-Za-z_$][\w$]*|\s+|.)/g) || [];
+      for (const part of parts) {
+        if (/^\s+$/.test(part)) {
+          x += context.measureText(part).width;
+          continue;
+        }
+        const isString = /^[\"']/.test(part);
+        context.globalAlpha = isString ? 0.82 : 1;
+        context.fillStyle = isString || /^\d/.test(part) || codeKeywords.has(part) ? accent
+          : /^[A-Za-z_$]/.test(part) ? text : dim;
+        context.fillText(part, x, y);
+        x += context.measureText(part).width;
+      }
+      context.globalAlpha = 1;
     });
   }
-  context.restore();
-  context.fillStyle = "#738b78";
-  context.font = "16px 'DM Mono', monospace";
-  context.fillText("WEB  ·  BACKEND  ·  MOBILE  ·  DEPLOYMENT", 56, 465);
-  techScreenTexture.needsUpdate = true;
-}
-drawTechnologyScreen();
+
+  // Koordinat dalam satuan 180x355; konteksnya sudah diskalakan oleh pemanggil.
+  function paintFileExplorer(context, width, activeFile, brand) {
+    const rootStyles = screenStyles;
+    const accent = brand || rootStyles.getPropertyValue("--accent").trim() || "#46b3a8";
+    const text = rootStyles.getPropertyValue("--text").trim() || "#e9edf2";
+    const dim = rootStyles.getPropertyValue("--ink-3").trim() || "#99a2ae";
+    const rowHeight = 22.5;
+    const font = (weight, size) => `${weight} ${size}px "DM Mono", ui-monospace, SFMono-Regular, monospace`;
+    context.textBaseline = "middle";
+    context.textAlign = "left";
+    context.lineJoin = context.lineCap = "round";
+    context.font = font(500, 11.5);
+    context.fillStyle = dim;
+    context.fillText("EXPLORER", 10, 16);
+    context.fillStyle = "rgba(255,255,255,.1)";
+    context.fillRect(0, 30, width, 1);
+
+    explorerRows.forEach(([depth, name, folder], index) => {
+      const y = 45 + index * rowHeight;
+      const x = 10 + depth * 17;
+      const active = name === activeFile;
+      if (active) {
+        context.fillStyle = "rgba(255,255,255,.1)";
+        context.fillRect(0, y - rowHeight / 2, width, rowHeight);
+        context.fillStyle = accent;
+        context.fillRect(0, y - rowHeight / 2, 3, rowHeight);
+      }
+      if (depth) {
+        // Garis indentasi yang menghubungkan file ke foldernya.
+        context.fillStyle = "rgba(255,255,255,.14)";
+        context.fillRect(14, y - rowHeight / 2, 1, rowHeight);
+      }
+      context.lineWidth = 1.5;
+      if (folder) {
+        context.strokeStyle = dim;
+        context.beginPath();
+        context.moveTo(x, y - 2); context.lineTo(x + 4, y + 2); context.lineTo(x + 8, y - 2);
+        context.stroke();
+        context.fillStyle = accent;
+        context.globalAlpha = 0.85;
+        context.fillRect(x + 14, y - 6, 6, 3);
+        context.fillRect(x + 14, y - 4, 14, 10);
+        context.globalAlpha = 1;
+      } else {
+        // Ikon lembar kertas dengan sudut terlipat.
+        context.strokeStyle = active ? accent : dim;
+        context.beginPath();
+        context.moveTo(x + 9, y - 6); context.lineTo(x + 2, y - 6); context.lineTo(x + 2, y + 6);
+        context.lineTo(x + 12, y + 6); context.lineTo(x + 12, y - 3); context.lineTo(x + 9, y - 6);
+        context.stroke();
+      }
+      context.font = font(500, 13.5);
+      context.fillStyle = folder || active ? text : dim;
+      context.fillText(name, x + (folder ? 34 : 19), y + 0.5);
+    });
+  }
+
+  drawTechnologyScreen();
+  // Redraw once the webfont is loaded, otherwise the canvas keeps the fallback metrics.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawTechnologyScreen);
+
 const codeMint = new THREE.MeshStandardMaterial({ color: 0x8be6b2, emissive: 0x317c55, emissiveIntensity: 0.55, roughness: 0.55 });
 const codeViolet = new THREE.MeshStandardMaterial({ color: 0xc1a9ee, emissive: 0x49347c, emissiveIntensity: 0.45, roughness: 0.55 });
 // Small, tileable surface maps add pores and woven cloth without external assets.
@@ -938,7 +1260,7 @@ workspace.add(gamingPC);
 const gamingFanRotors = [];
 const rgbColors = [0x42d9ff, 0x8261ff, 0xff55c4, 0xff9c58, 0xe3fb71, 0x56efae];
 const rgbMaterials = rgbColors.map((color) => new THREE.MeshStandardMaterial({
-  color, emissive: color, emissiveIntensity: 1.25,
+  color, emissive: color, emissiveIntensity: 2.1,
   roughness: 0.3, metalness: 0.08, toneMapped: false,
 }));
 const pcInterior = new THREE.MeshStandardMaterial({ color: 0x121923, roughness: 0.58, metalness: 0.22 });
@@ -1174,6 +1496,7 @@ for (let i = 0; i < 5; i += 1) {
   makeLimb(characterGroup, [0, -0.47, -3.66], [Math.cos(angle) * 0.62, -0.47, -3.66 + Math.sin(angle) * 0.62], 0.07, 0.045, graphite);
   makeSphere(characterGroup, 0.09, [Math.cos(angle) * 0.64, -0.52, -3.66 + Math.sin(angle) * 0.64], charcoal, [1.35, 0.65, 1]);
 }
+const characterChairParts = [...characterGroup.children];
 makeHumanOval(characterGroup, [0, 0.61, -3.42], [0.55, 0.4, 0.45], pantsMaterial);
 makeHumanTorso(characterGroup, [
   [0.85, 0.01, 0.01, -3.45], [0.94, 0.43, 0.3, -3.45],
@@ -1331,14 +1654,63 @@ for (const side of [-1, 1]) {
   makeHumanOval(hand, [-side * 0.18, -0.014, 0.156], [0.022, 0.004, 0.025], nailsMaterial);
 }
 
+// Portrait screen on the left of the desk. It balances the tower on the right, and it
+// stands in front of the lamp's post (-X side, closer to the viewer) so the lamp reads as
+// being behind the screen. Same unlit surface as the main monitor, painted by the same
+// helper, so the two screens cannot drift apart in colour.
+const portraitMonitor = new THREE.Group();
+// x sits between the desk's left edge and the main screen so the two never overlap,
+// z is in front of the lamp's base, which is what puts the post behind this screen. This is
+// the Tech Stack position; placePortraitMonitor() moves it for About.
+portraitMonitor.position.set(-3.74, deskSurfaceY, 1.15);
+workspace.add(portraitMonitor);
+const portraitScreenCanvas = document.createElement("canvas");
+// Digambar 3x dari satuan dasar 180x355 supaya nama file tetap tajam di layar retina;
+// mipmap tekstur yang mengecilkannya saat panel tampil kecil.
+const portraitScreenScale = 3;
+portraitScreenCanvas.width = 180 * portraitScreenScale;
+portraitScreenCanvas.height = 355 * portraitScreenScale;
+let portraitActiveFile = "db.ts";
+const portraitScreenContext = portraitScreenCanvas.getContext("2d");
+const portraitScreenTexture = new THREE.CanvasTexture(portraitScreenCanvas);
+portraitScreenTexture.colorSpace = THREE.SRGBColorSpace;
+portraitScreenTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+function drawPortraitScreen() {
+  // No scanlines here, unlike the main screen: at this size a 1px line every 3px turns
+  // into a grey haze over the file tree instead of reading as a screen.
+  paintScreenSurface(portraitScreenContext, portraitScreenCanvas.width, portraitScreenCanvas.height);
+  portraitScreenContext.save();
+  portraitScreenContext.scale(portraitScreenScale, portraitScreenScale);
+  paintFileExplorer(portraitScreenContext, 180, portraitActiveFile, techScreenAccent);
+  portraitScreenContext.restore();
+  portraitScreenTexture.needsUpdate = true;
+}
+drawPortraitScreen();
+// Redraw once the webfont has loaded, otherwise the canvas keeps the fallback metrics.
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawPortraitScreen);
+const portraitScreenMaterial = new THREE.MeshBasicMaterial({ map: portraitScreenTexture, toneMapped: false });
+// Built at rotation 0, with the panel on the viewer's side of its own shell, and turned
+// by the same progress that turns the main monitor (see the render loop): facing the
+// character while the workstation is the subject, facing the viewer once the technology
+// section takes over. Panel aspect is a rotated 16:9, matching the main monitor.
+makeBox(portraitMonitor, [1.62, 3.0, 0.17], [0, 1.62, 0.0], monitorWhite);
+makeBox(portraitMonitor, [1.42, 2.8, 0.03], [0, 1.62, 0.095], portraitScreenMaterial, false);
+makeBox(portraitMonitor, [0.2, 0.7, 0.16], [0, 0.37, -0.06], monitorTrim);
+makeBox(portraitMonitor, [0.84, 0.05, 0.44], [0, 0.03, -0.1], monitorWhite);
+
 // Frame the assembled workspace for the About section before the technology POV transition.
-workspace.scale.setScalar(1);
+// Skala tampilan meja dipasang SEBELUM bounds diukur: kalau diukur dari skala 1,
+// kamera memakai bingkai meja kecil dan pembesaran grup berikutnya memotong
+// semua sisi (terukur: atap monitor keluar layar 114 px padahal kanvas mulai 477).
+workspace.scale.setScalar(workstationScale);
+workspace.position.y = -0.55 * (workstationScale - 1);
 const workspaceBounds = new THREE.Box3().setFromObject(workspace);
 workspaceBounds.union(assembledBounds.clone().applyMatrix4(
   new THREE.Matrix4().makeScale(keyboardDeskScale, keyboardDeskScale, keyboardDeskScale),
 ).translate(keyboardDeskPosition));
 const technologyBounds = new THREE.Box3().setFromObject(deskGroup);
-[monitor, deskLamp, gamingPC].forEach((object) => {
+const technologyDeskBounds = technologyBounds.clone();
+[monitor, deskLamp, gamingPC, portraitMonitor].forEach((object) => {
   technologyBounds.union(new THREE.Box3().setFromObject(object));
 });
 technologyBounds.union(assembledBounds.clone().applyMatrix4(
@@ -1350,6 +1722,7 @@ const workstationHome = {
   monitor: monitor.position.clone(),
   lamp: deskLamp.position.clone(),
   pc: gamingPC.position.clone(),
+  portrait: portraitMonitor.position.clone(),
   character: characterGroup.position.clone(),
 };
 const characterIntroMaterials = new Map();
@@ -1373,6 +1746,106 @@ characterIntroMaterials.forEach((material) => {
   material.needsUpdate = true;
 });
 
+// Model manusia realistis (assets/character, lihat lisensinya di folder itu). Dimuat
+// setelah adegan siap; figur dari bentuk dasar di atas tetap tampil sampai model selesai
+// dimuat, dan tetap dipakai kalau pemuatan gagal. Modelnya sudah tersimpan dalam pose
+// duduk mengetik, dalam cm, jadi di sini hanya ditempatkan dan digerakkan.
+let developerRig = null;
+function loadCharacterScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Could not load " + src));
+    document.head.append(script);
+  });
+}
+async function loadDeveloperModel() {
+  await loadCharacterScript("vendor/gltf-loader-0.166.1.js");
+  const { scene: model } = await new window.THREE_GLTFLoader().loadAsync("assets/character/developer.glb");
+  const cmToScene = 0.052;
+  model.updateMatrixWorld(true);
+  const bone = (name) => model.getObjectByName("Bip01_" + name);
+  const worldPosition = (object) => object.getWorldPosition(new THREE.Vector3());
+  // Simpan rotasi dasar dan sumbu putar tulang dalam ruang induknya.
+  const pivot = (object, worldAxis) => ({
+    object,
+    rest: object.quaternion.clone(),
+    axis: worldAxis.clone().normalize()
+      .applyQuaternion(object.parent.getWorldQuaternion(new THREE.Quaternion()).invert()),
+  });
+  const sideAxis = new THREE.Vector3(1, 0, 0);
+  const rig = {
+    chest: pivot(bone("Spine2"), sideAxis),
+    head: pivot(bone("Head"), sideAxis),
+    headTurn: pivot(bone("Head"), new THREE.Vector3(0, 1, 0)),
+    forearms: [], fingers: [], eyelids: [],
+  };
+  for (const [side, sign] of [["L", 1], ["R", -1]]) {
+    const across = worldPosition(bone(side + "_Finger1"))
+      .sub(worldPosition(bone(side + "_Finger4"))).multiplyScalar(-sign);
+    rig.forearms.push(pivot(bone(side + "_Forearm"), sideAxis));
+    for (let finger = 1; finger <= 4; finger += 1) {
+      rig.fingers.push({ ...pivot(bone(side + "_Finger" + finger), across), phase: finger * 1.9 + sign * 0.8 });
+    }
+    const lid = bone(side + "EyeBlinkTop");
+    const open = lid.position.clone();
+    const closed = lid.parent.worldToLocal(worldPosition(lid).add(new THREE.Vector3(0, -1.15, 0.12)));
+    rig.eyelids.push({ object: lid, open, closed });
+  }
+
+  model.traverse((object) => {
+    if (!object.isMesh) return;
+    object.castShadow = object.receiveShadow = true;
+    object.frustumCulled = false;
+    object.material.normalScale?.setScalar(0.7);
+    if (object.material.map) object.material.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    // Ikut memudar bersama karakter saat berpindah ke halaman Tech Stack.
+    characterIntroMaterials.set(object.material, object.material);
+    characterShadowMeshes.push(object);
+  });
+  const home = workstationHome.character;
+  model.scale.setScalar(cmToScene / characterScale);
+  model.position.set(0, -3.854, -3.5).sub(home).divideScalar(characterScale);
+  characterGroup.children.forEach((part) => {
+    if (!characterChairParts.includes(part)) part.visible = false;
+  });
+  // Proporsi orang asli duduk sedikit lebih rendah dan lebih jauh dari meja.
+  characterChairParts.forEach((part) => {
+    part.position.y -= 0.2;
+    part.position.z -= 0.4;
+  });
+  characterGroup.add(model);
+  developerRig = rig;
+}
+const developerTurn = new THREE.Quaternion();
+function turnDeveloperBone({ object, rest, axis }, angle) {
+  object.quaternion.copy(rest).premultiply(developerTurn.setFromAxisAngle(axis, angle));
+}
+function animateDeveloper(time, motion) {
+  const { chest, head, headTurn, forearms, fingers, eyelids } = developerRig;
+  turnDeveloperBone(chest, Math.sin(time * 0.0016) * 0.009 * motion);
+  // Kepala sedikit ditegakkan ke arah monitor supaya wajahnya terlihat.
+  turnDeveloperBone(head, -0.2 + (Math.sin(time * 0.0007) * 0.025 - Math.sin(time * 0.0016) * 0.009) * motion);
+  head.object.quaternion.premultiply(developerTurn.setFromAxisAngle(headTurn.axis,
+    (Math.sin(time * 0.00043) * 0.07 + Math.sin(time * 0.00101) * 0.03) * motion));
+  forearms.forEach((forearm, index) => {
+    turnDeveloperBone(forearm, Math.sin(time * 0.006 + index * 2.1) * 0.008 * motion);
+  });
+  // Ketukan pendek per jari dengan jeda, supaya tidak seperti gelombang mesin.
+  const burst = 0.35 + 0.65 * THREE.MathUtils.smoothstep(Math.sin(time * 0.0011), -0.5, 0.1);
+  fingers.forEach((finger) => {
+    const tap = Math.max(0, Math.sin(time * 0.0125 + finger.phase * 2.3)) ** 5;
+    turnDeveloperBone(finger, (tap * 0.24 - 0.05) * burst * motion);
+  });
+  const blinkTime = time % 4300;
+  const blink = blinkTime < 170 ? Math.sin(blinkTime / 170 * Math.PI) * motion : 0;
+  eyelids.forEach(({ object, open, closed }) => object.position.lerpVectors(open, closed, blink));
+}
+loadDeveloperModel().catch((error) => {
+  console.warn("Realistic character unavailable; keeping the simple figure.", error);
+});
+
 function workstationPhase(progress, start, end) {
   return THREE.MathUtils.smootherstep(progress, start, end);
 }
@@ -1383,12 +1856,25 @@ function dropWorkstationObject(object, home, progress, height) {
   object.position.y += height * (1 - progress);
 }
 
+// Tiang lampu harus selalu di belakang monitor tegak, dilihat dari sisi layarnya. Di About
+// layar menghadap karakter, jadi monitor berdiri di antara karakter dan tiang; di Tech Stack
+// layar menghadap pengunjung dan monitor kembali ke posisi asalnya (workstationHome).
+// Saat berputar, monitor memutari tiang dan sedikit terangkat melewati alas lampu. Angka
+// jalurnya dihitung supaya tidak menembus tiang maupun monitor utama yang ikut berputar.
+const portraitAboutOffset = new THREE.Vector3(-0.36, 0, -1.65);
+function placePortraitMonitor(turn) {
+  portraitMonitor.position.addScaledVector(portraitAboutOffset, 1 - workstationPhase(turn, 0.2, 0.8));
+  portraitMonitor.position.x += 0.8 * Math.sin(Math.PI * workstationPhase(turn, 0.1, 0.9));
+  portraitMonitor.position.y += 0.35 * workstationPhase(turn, 0.05, 0.2) * (1 - workstationPhase(turn, 0.85, 1));
+}
+
 function updateWorkstationTransition(progress, technologyProgress = 0, aboutSectionProgress = 0) {
   const deskProgress = workstationPhase(progress, 0.03, 0.23);
   const keyboardLandingProgress = workstationPhase(progress, 0.23, 0.4);
   const monitorProgress = workstationPhase(progress, 0.42, 0.55);
   const lampProgress = workstationPhase(progress, 0.55, 0.66);
   const pcProgress = workstationPhase(progress, 0.64, 0.76);
+  const portraitProgress = workstationPhase(progress, 0.68, 0.8);
   const characterProgress = workstationPhase(progress, 0.78, 1);
   const characterPullBack = Math.max(
     workstationPhase(aboutSectionProgress, 0.05, 0.2),
@@ -1406,6 +1892,8 @@ function updateWorkstationTransition(progress, technologyProgress = 0, aboutSect
   dropWorkstationObject(monitor, workstationHome.monitor, monitorProgress, 6);
   dropWorkstationObject(deskLamp, workstationHome.lamp, lampProgress, 5.5);
   dropWorkstationObject(gamingPC, workstationHome.pc, pcProgress, 5.5);
+  dropWorkstationObject(portraitMonitor, workstationHome.portrait, portraitProgress, 5.5);
+  placePortraitMonitor(workstationPhase(technologyProgress, 0, 1));
   const mouseReveal = workstationPhase(technologyProgress, 0.82, 1);
   computerMouse.visible = mouseReveal > 0.001;
   mouseGlow.visible = computerMouse.visible;
@@ -1510,7 +1998,7 @@ function selectTechnology(index) {
   info.icon.innerHTML = window.TechStackLogos.markup(tech.name);
   info.icon.style.color = tech.color;
   info.icon.style.borderColor = `${tech.color}45`;
-  info.icon.style.background = "#f2efd9";
+  info.icon.style.background = "#eef0f3";
   info.name.textContent = tech.name;
   info.category.textContent = tech.category;
   info.description.textContent = tech.description;
@@ -1566,34 +2054,81 @@ function resize() {
   camera.fov = width < 480 ? 39 : 35;
   const verticalFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const horizontalFov = verticalFov * camera.aspect;
-  function frameBounds(bounds, target, outputPosition, padding, direction = cameraDirection) {
-    bounds.getCenter(target);
-    camera.position.copy(target).add(direction);
-    camera.lookAt(target);
+  // Distance at which `bounds` fits the frame while the camera aims at `aim`. Separate
+  // from the aim so a view can be centred on one object (the monitor's screen) even
+  // though the whole desk still has to fit in frame.
+  function fitDistance(bounds, aim, padding, direction) {
+    camera.position.copy(aim).add(direction);
+    camera.lookAt(aim);
     const orientation = camera.quaternion.clone().invert();
     let distance = 0;
     for (const x of [bounds.min.x, bounds.max.x]) {
       for (const y of [bounds.min.y, bounds.max.y]) {
         for (const z of [bounds.min.z, bounds.max.z]) {
-          const corner = new THREE.Vector3(x, y, z).sub(target).applyQuaternion(orientation);
+          const corner = new THREE.Vector3(x, y, z).sub(aim).applyQuaternion(orientation);
           distance = Math.max(distance, corner.z + Math.abs(corner.x) / horizontalFov,
             corner.z + Math.abs(corner.y) / verticalFov);
         }
       }
     }
-    outputPosition.copy(target).addScaledVector(direction, distance * padding);
+    return distance * padding;
   }
 
-  frameBounds(assembledBounds, heroCameraTarget, heroCameraPosition, 1.08);
-  frameBounds(workspaceBounds, workspaceCameraTarget, workspaceCameraPosition, 1.12);
-  frameBounds(technologyBounds, technologyCameraTarget, technologyCameraPosition, 1.04, technologyCameraDirection);
+  // Jarak minimum supaya semua sudut `bounds` masuk secara horizontal saja.
+  function fitWidthDistance(bounds, aim, direction) {
+    camera.position.copy(aim).add(direction);
+    camera.lookAt(aim);
+    const orientation = camera.quaternion.clone().invert();
+    let distance = 0;
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          const corner = new THREE.Vector3(x, y, z).sub(aim).applyQuaternion(orientation);
+          distance = Math.max(distance, corner.z + Math.abs(corner.x) / horizontalFov);
+        }
+      }
+    }
+    return distance;
+  }
+
+  function frameBounds(bounds, target, outputPosition, padding, direction = cameraDirection) {
+    bounds.getCenter(target);
+    outputPosition.copy(target).addScaledVector(direction, fitDistance(bounds, target, padding, direction));
+  }
+
   monitorScreenCenter.set(
     workstationHome.monitor.x,
     workstationHome.monitor.y + monitorDisplay.position.y * monitor.scale.y,
     workstationHome.monitor.z + monitorDisplay.position.z * monitor.scale.z,
   );
-  monitorZoomCameraPosition.copy(monitorScreenCenter);
-  monitorZoomCameraPosition.z += 0.72;
+  frameBounds(assembledBounds, heroCameraTarget, heroCameraPosition, 1.08);
+  frameBounds(workspaceBounds, workspaceCameraTarget, workspaceCameraPosition, 1.12);
+  // The technology view aims at the monitor's screen, not at the centre of everything:
+  // the desk is not symmetric around the screen (tower on the right, portrait screen on
+  // the left), so the centre of the bounds leaves the main screen off-centre.
+  // Bingkai POV tech stack. Padding < 1 memperbesar gambar, tapi memotong SEMUA
+  // sisi; supaya yang terpotong hanya bagian bawah, titik bidik dinaikkan
+  // sepersekian tinggi kotak (lift) sehingga komposisi turun dan kaki meja
+  // keluar frame sementara atap monitor tetap utuh.
+  const techTuning = window.keyboardTechTuning || { padding: 0.82, lift: 0.05 };
+  technologyCameraTarget.copy(monitorScreenCenter);
+  // Meja lebih panjang ke kanan (tower PC). Bidikan digeser setengah selisihnya:
+  // monitor jatuh di tengah layar dan meja butuh lebih sedikit ruang untuk muat.
+  technologyCameraTarget.x += (
+    (technologyDeskBounds.min.x + technologyDeskBounds.max.x) / 2 - monitorScreenCenter.x
+  ) * 0.5;
+  technologyCameraTarget.y +=
+    (technologyBounds.max.y - technologyBounds.min.y) * techTuning.lift;
+  // Crop itu hanya boleh terjadi secara vertikal: lebar meja harus selalu masuk
+  // utuh, kalau tidak sisi kanannya terpotong tepi kanvas.
+  technologyCameraPosition.copy(technologyCameraTarget).addScaledVector(
+    technologyCameraDirection,
+    Math.max(
+      fitDistance(technologyBounds, technologyCameraTarget, techTuning.padding, technologyCameraDirection),
+      fitWidthDistance(technologyDeskBounds, technologyCameraTarget, technologyCameraDirection)
+        * (techTuning.widthMargin || 1.03),
+    ),
+  );
   camera.position.copy(heroCameraPosition);
   camera.lookAt(heroCameraTarget);
   camera.updateProjectionMatrix();
@@ -1614,10 +2149,14 @@ if (assembly.active) {
 renderer.render(scene, camera);
 window.keyboardView.showWebGL();
 new ResizeObserver(resize).observe(stage);
+  // Dipakai saat menyetel bingkai POV: resize() menghitung ulang semua posisi
+  // kamera, jadi satu panggilan cukup tanpa muat ulang halaman.
+  window.keyboardReframe = resize;
 
 let previousFrame = null;
 let keyboardTravelProgress = 0;
 let workstationProgress = 0;
+const screenProbe = new THREE.Vector3();
 function animate(timestamp) {
   const delta = previousFrame === null ? 0 : Math.min((timestamp - previousFrame) / 1000, 0.1);
   previousFrame = timestamp;
@@ -1642,13 +2181,16 @@ function animate(timestamp) {
   const { keyboardLandingProgress, characterProgress } = updateWorkstationTransition(
     workstationProgress, technologyProgress, aboutSectionProgress,
   );
+  // Muncul setelah keyboard tiba di About, hilang begitu scroll kembali ke Hero,
+  // dan memudar mengikuti scroll saat workstation berpindah ke Tech Stack.
+  const roomStep = motionPreference.matches ? 1 : delta * (workstationTarget ? 1.6 : 4);
+  roomReveal += THREE.MathUtils.clamp(workstationTarget - roomReveal, -roomStep, roomStep);
+  setRoomReveal(THREE.MathUtils.smoothstep(roomReveal, 0, 1)
+    * (1 - workstationPhase(technologyProgress, 0.3, 0.7)));
   const monitorTurnProgress = workstationPhase(technologyProgress, 0, 1);
   monitor.rotation.y = Math.PI * (1 - monitorTurnProgress);
+  portraitMonitor.rotation.y = Math.PI * (1 - monitorTurnProgress);
   monitorCodeDetails.forEach((detail) => { detail.visible = technologyProgress < 0.08; });
-  if (timestamp - lastTechScreenFrame >= 40) {
-    drawTechnologyScreen(timestamp);
-    lastTechScreenFrame = timestamp;
-  }
   if (assembly.active) {
     if (keyboardTravelProgress > 0.03) {
       finishAssembly();
@@ -1691,6 +2233,7 @@ function animate(timestamp) {
     const clearance = THREE.MathUtils.lerp(0.12, 0.01, keyboardLandingProgress);
     keyboard.position.y += Math.max(0, tabletopY + clearance - lowestKeyboardY);
   }
+  if (developerRig && characterGroup.visible) animateDeveloper(timestamp, characterMotion);
   typingHands.forEach(({ mesh, side }) => {
     mesh.position.y = characterHandY + typing * side / characterScale;
     mesh.userData.fingers.forEach((joint, finger) => {
@@ -1703,16 +2246,92 @@ function animate(timestamp) {
       rotor.rotation.z = (rotor.rotation.z - delta * (2 + index * 0.12)) % (Math.PI * 2);
     });
   }
+  // Warna brand tech aktif: lampu meja, LED bar, dan cincin kipas PC mengejar
+  // warna yang sama dengan laju eksponensial, jadi perpindahan tech terlihat
+  // sebagai perubahan cahaya, bukan pergantian warna mendadak.
+  if (window.keyboardTechAccent) techAccentTarget.set(window.keyboardTechAccent);
+  const accentBlend = 1 - Math.exp(-delta * 5);
+  lampGlow.color.lerp(techAccentTarget, accentBlend);
+  deskLampLights.forEach((light) => light.color.lerp(techAccentTarget, accentBlend));
+  rgbMaterials.forEach((material) => {
+    material.emissive.lerp(techAccentTarget, accentBlend);
+    material.color.lerp(techAccentTarget, accentBlend);
+  });
+  ledBars.forEach((material) => material.color.lerp(techAccentTarget, accentBlend));
+
+  // Orbit kamera: sudut kecil naik-turun mengikuti progres tech, di-ease supaya
+  // tidak pernah menyentak. Hanya dipakai di fase tech stack.
+  cameraOrbit = THREE.MathUtils.lerp(
+    cameraOrbit,
+    (window.keyboardTechRailProgress || 0) * 0.09 - 0.045,
+    1 - Math.exp(-delta * 3),
+  );
   camera.position.lerpVectors(heroCameraPosition, workspaceCameraPosition, sceneProgress);
   animatedCameraTarget.lerpVectors(heroCameraTarget, workspaceCameraTarget, sceneProgress);
   camera.position.lerp(technologyCameraPosition, sceneProgress * technologyProgress);
   animatedCameraTarget.lerp(technologyCameraTarget, sceneProgress * technologyProgress);
-  const monitorZoomProgress = THREE.MathUtils.clamp(window.keyboardMonitorZoomProgress ?? 0, 0, 1);
-  const monitorZoomEase = workstationPhase(monitorZoomProgress, 0.35, 0.9);
-  camera.position.lerp(monitorZoomCameraPosition, monitorZoomEase);
-  animatedCameraTarget.lerp(monitorScreenCenter, monitorZoomEase);
+  // Layar monitor ikut tech aktif (JSX/SQL/JSON). Dibandingkan lewat kunci
+  // string supaya kanvas hanya digambar ulang saat isinya benar-benar berubah.
+  if (window.keyboardTechScreen && window.keyboardTechScreen.lines) {
+    const screen = window.keyboardTechScreen;
+    const key = `${screen.accent}|${screen.lines.join("\n")}`;
+    if (key !== techScreenKey) {
+      techScreenKey = key;
+      monitorCodeLines = screen.lines;
+      techScreenAccent = screen.accent;
+      drawTechnologyScreen();
+      // Explorer menyorot file yang kodenya sedang tampil di layar utama.
+      portraitActiveFile = screen.file;
+      drawPortraitScreen();
+    }
+  }
+  // Parallax mikro dicampur SETELAH semua lerp kamera — kalau ditulis sebelum,
+  // lerpVectors menimpanya. Kategori tech menggeser bidikan sedikit (backend ke
+  // tower di kanan, tools ke makropad di kiri); amplitudonya kecil supaya
+  // kartu tetap terasa menempel ke workstation.
+  if (technologyProgress > 0.001) {
+    camera.position.applyAxisAngle(upAxis, cameraOrbit * technologyProgress);
+    camera.position.y += cameraOrbit * technologyProgress * 0.6;
+  }
+  camera.position.x += (pointer.x || 0) * 0.05 + (window.keyboardTechFocusX || 0);
+  camera.position.y += -(pointer.y || 0) * 0.032;
   camera.lookAt(animatedCameraTarget);
+  // Tidak ada lagi terbang ke layar, jadi tidak ada serah-terima ke halaman: monitor
+  // tetap menampilkan kodenya. Kanvas tidak pernah diskalakan CSS melebihi ukurannya,
+  // jadi satu ukuran raster untuk layarnya cukup, disesuaikan saat jendela berubah.
+  if (window.keyboardMonitorScreenRect) {
+    syncTechnologyScreenScale(window.keyboardMonitorScreenRect.w * (window.devicePixelRatio || 1));
+  }
   renderer.render(scene, camera);
+  // Where the monitor's screen sits on the page right now, in CSS pixels. The DOM
+  // page grows out of exactly this rect, so the handover is a continuation of the
+  // zoom instead of a full-screen view popping out of an empty screen. Computed
+  // after the render so every matrix is already up to date (one frame of lag,
+  // which the morph's own smoothing hides).
+  const panelBox = monitorDisplay.geometry.boundingBox;
+  if (panelBox) {
+    const stageRect = stage.getBoundingClientRect();
+    if (stageRect.width > 0 && stageRect.height > 0) {
+      let screenMinX = Infinity;
+      let screenMinY = Infinity;
+      let screenMaxX = -Infinity;
+      let screenMaxY = -Infinity;
+      for (const x of [panelBox.min.x, panelBox.max.x]) {
+        for (const y of [panelBox.min.y, panelBox.max.y]) {
+          screenProbe.set(x, y, panelBox.max.z).applyMatrix4(monitorDisplay.matrixWorld).project(camera);
+          const px = stageRect.left + (screenProbe.x * 0.5 + 0.5) * stageRect.width;
+          const py = stageRect.top + (-screenProbe.y * 0.5 + 0.5) * stageRect.height;
+          screenMinX = Math.min(screenMinX, px);
+          screenMaxX = Math.max(screenMaxX, px);
+          screenMinY = Math.min(screenMinY, py);
+          screenMaxY = Math.max(screenMaxY, py);
+        }
+      }
+      window.keyboardMonitorScreenRect = {
+        x: screenMinX, y: screenMinY, w: screenMaxX - screenMinX, h: screenMaxY - screenMinY,
+      };
+    }
+  }
   updateInfoCardPose();
   requestAnimationFrame(animate);
 }
@@ -1726,6 +2345,7 @@ function updateTime() {
 }
 updateTime();
 setInterval(updateTime, 1000);
+
 }
 
 initializeKeyboard3D().catch((error) => {

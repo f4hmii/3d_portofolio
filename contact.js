@@ -18,25 +18,24 @@
     setInterval(updateContactTime, 1000);
   }
 
-  // Copy email to clipboard
+  // Salin alamat email yang tampil di halaman. Teks tombol ditulis dalam bahasa Inggris;
+  // preferences.js yang menerjemahkannya.
   const copyBtn = document.getElementById("copy-email-btn");
-  if (copyBtn) {
+  const address = document.getElementById("contact-address");
+  if (copyBtn && address) {
+    const label = copyBtn.querySelector("span");
+    let resetTimer = 0;
     copyBtn.addEventListener("click", async () => {
-      const email = "fahmif3211@gmail.com";
       try {
-        await navigator.clipboard.writeText(email);
-        const originalText = copyBtn.innerHTML;
-        copyBtn.innerHTML = "<span>✓ Tersalin!</span>";
-        copyBtn.style.color = "var(--lime)";
-        copyBtn.style.borderColor = "var(--lime)";
-        setTimeout(() => {
-          copyBtn.innerHTML = originalText;
-          copyBtn.style.removeProperty("color");
-          copyBtn.style.removeProperty("border-color");
-        }, 2200);
-      } catch (err) {
-        window.location.href = `mailto:${email}`;
+        await navigator.clipboard.writeText(address.textContent.trim());
+        label.textContent = "Copied";
+      } catch {
+        // Clipboard ditolak browser: alamatnya diblok supaya bisa disalin manual.
+        window.getSelection().selectAllChildren(address);
+        label.textContent = "Selected";
       }
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => { label.textContent = "Copy"; }, 2200);
     });
   }
 

@@ -18,6 +18,8 @@ const filesToCopy = [
   "contact.css",
   "loader.css",
   "loader.js",
+  "preferences.css",
+  "preferences.js",
   "about.js",
   "technologies.js",
   "tech-logos.js",

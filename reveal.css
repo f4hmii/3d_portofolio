@@ -1,0 +1,206 @@
+/*
+ * Text enter/exit, one animation per page.
+ *
+ * Markup: <section data-reveal-group data-reveal-anim="<variant>"> with one
+ * [data-reveal] per text block. The variants live here so every page keeps its own
+ * character; the script only decides visibility and staggering, and reads pacing
+ * from the group's --stagger / --stagger-cap.
+ *
+ * The hidden state sits behind html.reveal-on, which only the script adds, so
+ * without JS (or with reduced motion) nothing is ever hidden.
+ *
+ * No animation leaves a clip-path or transform behind: every "in" keyframe ends at
+ * the untouched state, so focus rings and layout are unaffected after it settles.
+ */
+
+html.reveal-on [data-reveal][data-reveal-do="rise"] {
+  opacity: 0;
+}
+
+/* ── 01 Home · rise ──────────────────────────────────────────────────────────
+   Quiet vertical lift, the reading default. */
+[data-reveal-anim="rise"] { --stagger: 70; --stagger-cap: 350; }
+html.reveal-on [data-reveal][data-reveal-do="rise"].is-in {
+  animation: rise-in .6s cubic-bezier(.22, 1, .36, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="rise"].out-up {
+  animation: rise-out-up .5s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="rise"].out-down {
+  animation: rise-out-down .5s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes rise-out-up {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(-12px); }
+}
+@keyframes rise-out-down {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(16px); }
+}
+
+/* ── 02 About · wipe ─────────────────────────────────────────────────────────
+   Editorial: each block is uncovered left to right and covered again on the way
+   out. No fading — the type simply arrives. */
+html.reveal-on [data-reveal][data-reveal-do="wipe"] {
+  clip-path: inset(0 100% 0 0);
+}
+[data-reveal-anim="wipe"] { --stagger: 90; --stagger-cap: 300; }
+html.reveal-on [data-reveal][data-reveal-do="wipe"].is-in {
+  animation: wipe-in .7s cubic-bezier(.65, 0, .35, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="wipe"].out-up {
+  animation: wipe-out-left .5s cubic-bezier(.65, 0, .35, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="wipe"].out-down {
+  animation: wipe-out-right .5s cubic-bezier(.65, 0, .35, 1) var(--d, 0ms) both;
+}
+
+@keyframes wipe-in {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: none; }
+}
+@keyframes wipe-out-left {
+  from { clip-path: none; }
+  to   { clip-path: inset(0 0 0 100%); }
+}
+@keyframes wipe-out-right {
+  from { clip-path: none; }
+  to   { clip-path: inset(0 100% 0 0); }
+}
+
+/* ── 03 Tech Stack · scan ────────────────────────────────────────────────────
+   Technical: the block is uncovered top to bottom like a scan line, then collapses
+   the same way on the way out. Fast and tight. */
+html.reveal-on [data-reveal][data-reveal-do="scan"] {
+  clip-path: inset(0 0 100% 0);
+}
+[data-reveal-anim="scan"] { --stagger: 50; --stagger-cap: 250; }
+html.reveal-on [data-reveal][data-reveal-do="scan"].is-in {
+  animation: scan-in .5s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="scan"].out-up {
+  animation: scan-out-up .42s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="scan"].out-down {
+  animation: scan-out-down .42s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+
+@keyframes scan-in {
+  from { clip-path: inset(0 0 100% 0); }
+  to   { clip-path: none; }
+}
+@keyframes scan-out-up {
+  from { clip-path: none; }
+  to   { clip-path: inset(100% 0 0 0); }
+}
+@keyframes scan-out-down {
+  from { clip-path: none; }
+  to   { clip-path: inset(0 0 100% 0); }
+}
+
+/* ── 04 Works · pair ─────────────────────────────────────────────────────────
+   Portfolio: blocks alternate sides — odd blocks arrive from the left, even from
+   the right, and each leaves to its own side. The script tags the side on any
+   group that carries data-reveal-alt. */
+html.reveal-on [data-reveal][data-reveal-do="pair"] {
+  opacity: 0;
+  --dx: 0px;
+}
+html.reveal-on [data-reveal][data-reveal-do="pair"][data-reveal-side="left"] { --dx: -28px; }
+html.reveal-on [data-reveal][data-reveal-do="pair"][data-reveal-side="right"] { --dx: 28px; }
+[data-reveal-anim="pair"] { --stagger: 70; --stagger-cap: 350; }
+html.reveal-on [data-reveal][data-reveal-do="pair"].is-in {
+  animation: pair-in .6s cubic-bezier(.22, 1, .36, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="pair"].out-up {
+  animation: pair-out-up .5s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="pair"].out-down {
+  animation: pair-out-down .5s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+
+@keyframes pair-in {
+  from { opacity: 0; transform: translateX(var(--dx, 0px)); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes pair-out-up {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translate(var(--dx, 0px), -12px); }
+}
+@keyframes pair-out-down {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translate(var(--dx, 0px), 16px); }
+}
+
+/* ── 05 Workflow · step ──────────────────────────────────────────────────────
+   Process: each column arrives a step after the last, with a slightly springy
+   settle and the longest stagger, so the grid reads as a sequence. */
+html.reveal-on [data-reveal][data-reveal-do="step"] {
+  opacity: 0;
+}
+[data-reveal-anim="step"] { --stagger: 90; --stagger-cap: 450; }
+html.reveal-on [data-reveal][data-reveal-do="step"].is-in {
+  animation: step-in .62s cubic-bezier(.2, 1.2, .3, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="step"].out-up {
+  animation: step-out-up .5s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="step"].out-down {
+  animation: step-out-down .5s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+
+@keyframes step-in {
+  from { opacity: 0; transform: scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes step-out-up {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(-14px) scale(.99); }
+}
+@keyframes step-out-down {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(14px) scale(.99); }
+}
+
+/* ── 06 Contact · lift ───────────────────────────────────────────────────────
+   Invitation: a bigger rise over a slower move, near-simultaneous, so the closing
+   block reads as one gesture instead of five separate ones. */
+html.reveal-on [data-reveal][data-reveal-do="lift"] {
+  opacity: 0;
+}
+[data-reveal-anim="lift"] { --stagger: 40; --stagger-cap: 160; }
+html.reveal-on [data-reveal][data-reveal-do="lift"].is-in {
+  animation: lift-in .85s cubic-bezier(.16, 1, .3, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="lift"].out-up {
+  animation: lift-out-up .6s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+html.reveal-on [data-reveal][data-reveal-do="lift"].out-down {
+  animation: lift-out-down .6s cubic-bezier(.4, 0, .2, 1) var(--d, 0ms) both;
+}
+
+@keyframes lift-in {
+  from { opacity: 0; transform: translateY(28px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes lift-out-up {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(-20px); }
+}
+@keyframes lift-out-down {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(28px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.reveal-on [data-reveal] {
+    opacity: 1;
+    clip-path: none;
+    animation: none !important;
+  }
+}

@@ -374,6 +374,18 @@
   addSocketPlate();
 
   // ── Resize handler ───────────────────────────────────────────────────────────
+  // Frame the board from its own bounds instead of a fixed camera distance: with
+  // a fixed distance the board's ends leave the frame as soon as the panel is
+  // narrower than the board is wide (any viewport under ~1024px), which reads as
+  // the keyboard being cut by the box. Recomputed on every resize so no aspect
+  // can clip it; the padding leaves a margin for the board's idle sway (~10°).
+  const boardBounds = new THREE.Box3().setFromObject(keyboard);
+  const boardTarget = new THREE.Vector3();
+  const boardDirection = new THREE.Vector3();
+  const boardCorner = new THREE.Vector3();
+  boardBounds.getCenter(boardTarget);
+  boardDirection.subVectors(camera.position, boardTarget).normalize();
+
   function resize() {
     if (!canvas.parentElement) return;
     const w = canvas.parentElement.clientWidth;
@@ -384,6 +396,24 @@
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+
+    const verticalFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const horizontalFov = verticalFov * camera.aspect;
+    camera.position.copy(boardTarget).add(boardDirection);
+    camera.lookAt(boardTarget);
+    const orientation = camera.quaternion.clone().invert();
+    let distance = 0;
+    for (const x of [boardBounds.min.x, boardBounds.max.x]) {
+      for (const y of [boardBounds.min.y, boardBounds.max.y]) {
+        for (const z of [boardBounds.min.z, boardBounds.max.z]) {
+          boardCorner.set(x, y, z).sub(boardTarget).applyQuaternion(orientation);
+          distance = Math.max(distance, boardCorner.z + Math.abs(boardCorner.x) / horizontalFov,
+            boardCorner.z + Math.abs(boardCorner.y) / verticalFov);
+        }
+      }
+    }
+    camera.position.copy(boardTarget).addScaledVector(boardDirection, distance * 1.12);
+    camera.lookAt(boardTarget);
   }
   resize();
   new ResizeObserver(resize).observe(canvas.parentElement);

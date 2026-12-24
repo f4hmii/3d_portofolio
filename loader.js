@@ -82,12 +82,12 @@
   function mark(label) {
     loaded++;
     target = Math.min(Math.round(loaded / total * 100), 100);
-    if (label) status.textContent = "MEMUAT " + label.toUpperCase().slice(0, 26);
+    if (label) status.textContent = "LOADING " + label.toUpperCase().slice(0, 26);
   }
 
   function finish() {
     var wait = Math.max(0, MIN_MS - (Date.now() - startTime));
-    status.textContent = "SIAP";
+    status.textContent = "READY";
 
     setTimeout(function () {
       // Fade-out loader
@@ -106,7 +106,7 @@
 
   // ─── Muat setiap aset ───────────────────────────────────────────────────────
 
-  status.textContent = "MEMPERSIAPKAN ASET";
+  status.textContent = "PREPARING ASSETS";
 
   var promises = assets.map(function (asset) {
     return new Promise(function (resolve) {

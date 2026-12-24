@@ -6,8 +6,8 @@
    ========================================================================== */
 
 .main-footer {
-  border-top: 1px solid #ffffff0b;
-  background: #0d0f0c;
+  border-top: 1px solid var(--hairline);
+  background: var(--panel);
   position: relative;
   z-index: 7;
 }
@@ -25,7 +25,7 @@
   justify-content: space-between;
   gap: 24px;
   padding-bottom: 36px;
-  border-bottom: 1px solid #ffffff08;
+  border-bottom: 1px solid var(--hairline);
   flex-wrap: wrap;
 }
 
@@ -37,32 +37,32 @@
 }
 
 .footer-nav a {
-  color: #858b7d;
+  color: var(--ink-4);
   text-decoration: none;
   font-size: 12px;
   transition: color .2s;
 }
 
-.footer-nav a:hover { color: var(--lime); }
+.footer-nav a:hover { color: var(--accent); }
 
 .back-to-top {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #9ea796;
+  color: var(--ink-3);
   text-decoration: none;
-  font: 9px var(--mono);
+  font: 11px var(--mono);
   letter-spacing: .08em;
   padding: 8px 14px;
-  border: 1px solid #ffffff14;
+  border: 1px solid var(--border);
   border-radius: 6px;
   transition: all .2s;
 }
 
 .back-to-top:hover {
-  color: var(--lime);
-  border-color: var(--lime);
-  background: #c6ee680e;
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-tint);
 }
 
 .footer-bottom {
@@ -72,8 +72,8 @@
   margin-top: 30px;
   padding-top: 24px;
   /* Divider above the legal line (border-white/10 equivalent). */
-  border-top: 1px solid #ffffff1a;
-  color: #656c5e;
+  border-top: 1px solid var(--border);
+  color: var(--ink-4);
   font-size: 11px;
   gap: 16px;
   flex-wrap: wrap;
@@ -82,9 +82,9 @@
 .footer-bottom p { margin: 0; }
 
 .footer-coords {
-  font: 8px var(--mono);
+  font: 11px var(--mono);
   letter-spacing: .08em;
-  color: #555b4f;
+  color: var(--ink-4);
 }
 
 /* ---------- Responsive ---------- */

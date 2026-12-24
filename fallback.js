@@ -146,7 +146,7 @@ function chooseTech(index) {
   fields.icon.innerHTML = window.TechStackLogos.markup(tech.name);
   fields.icon.style.color = tech.color;
   fields.icon.style.borderColor = `${tech.color}45`;
-  fields.icon.style.background = "#f2efd9";
+  fields.icon.style.background = "#eef0f3";
   fields.name.textContent = tech.name;
   fields.category.textContent = tech.category;
   fields.description.textContent = tech.description;

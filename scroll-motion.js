@@ -5,24 +5,21 @@
   const aboutGrid = about?.querySelector(".about-grid");
   const technologyDock = document.querySelector("#technology-monitor-dock");
   const technologyHeading = document.querySelector(".technologies-heading");
-  const monitorJourney = document.querySelector("#monitor-portal-journey");
-  const monitorPage = document.querySelector("#monitor-portal-page");
   const experiencePage = document.querySelector("#experience-projects");
   const fallbackBoard = document.querySelector("#keyboard-fallback .fallback-board");
   const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  if (!stage || !slot || !about || !aboutGrid || !technologyDock || !monitorJourney || !monitorPage || !experiencePage) return;
+  if (!stage || !slot || !about || !aboutGrid || !technologyDock || !experiencePage) return;
 
   window.keyboardScrollProgress = 0;
   window.keyboardTravelProgress = 0;
   window.keyboardTechnologyProgress = 0;
   window.keyboardAboutSectionProgress = 0;
-  window.keyboardMonitorZoomProgress = 0;
-  window.keyboardExperienceProgress = 0;
   let framePending = false;
   let motionEnabled = !motionPreference.matches;
   let stageWidth = 0;
   let stageHeight = 0;
+  let fullBleedWidth = 0;
 
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -32,36 +29,35 @@
     return value * value * (3 - 2 * value);
   }
 
+  // Setelah rail tech stack habis, semua lapisan fixed di sekeliling PC ikut naik
+  // sejauh halaman bergeser, jadi teks dan PC tergulir bersama seperti konten biasa.
+  const releaseLayers = [...document.querySelectorAll("#hud, #tech-rail, .tech-ambient, .tech-dust")];
+  let releaseTransform = "";
+  function updateTechRelease() {
+    const track = document.getElementById("tech-rail-track");
+    const release = track
+      ? Math.max(0, window.innerHeight - track.getBoundingClientRect().bottom) : 0;
+    window.keyboardTechRelease = release;
+    const offset = Math.min(release, window.innerHeight * 1.5);
+    const transform = offset > 0 ? `translate3d(0, ${-offset}px, 0)` : "";
+    if (transform !== releaseTransform) {
+      releaseTransform = transform;
+      releaseLayers.forEach((layer) => { layer.style.transform = transform; });
+    }
+    return release;
+  }
+
   function updateMotion() {
     framePending = false;
+    const release = updateTechRelease();
     if (!motionEnabled) {
       document.body.classList.remove("keyboard-motion-ready", "keyboard-about-arrived", "keyboard-technology-arrived");
       window.keyboardScrollProgress = 0;
       window.keyboardTravelProgress = 0;
       window.keyboardTechnologyProgress = 0;
       window.keyboardAboutSectionProgress = 0;
-      window.keyboardMonitorZoomProgress = 0;
-      window.keyboardExperienceProgress = 0;
       stage.removeAttribute("style");
       stage.classList.remove("in-about", "in-technology");
-      monitorPage.style.removeProperty("opacity");
-      monitorPage.style.removeProperty("pointer-events");
-      monitorPage.style.removeProperty("transform");
-      monitorPage.style.removeProperty("border-radius");
-      monitorPage.style.removeProperty("border");
-      monitorPage.style.removeProperty("box-shadow");
-      monitorPage.style.removeProperty("visibility");
-      monitorPage.style.removeProperty("z-index");
-      monitorPage.style.removeProperty("--monitor-bezel-indicator");
-      monitorPage.inert = false;
-      monitorPage.setAttribute("aria-hidden", "false");
-      experiencePage.style.removeProperty("opacity");
-      experiencePage.style.removeProperty("pointer-events");
-      experiencePage.style.removeProperty("transform");
-      experiencePage.style.removeProperty("visibility");
-      experiencePage.style.removeProperty("z-index");
-      experiencePage.inert = false;
-      experiencePage.setAttribute("aria-hidden", "false");
       aboutGrid.style.removeProperty("--about-workspace-height");
       fallbackBoard?.style.removeProperty("--keyboard-extra-rotation");
       stageWidth = 0;
@@ -83,25 +79,6 @@
     const technologyRestTopPad = Math.min(96, Math.max(48, window.innerHeight * 0.085));
     const transferEnd = Math.max(transferStart + 1, technologyHeadingTop - technologyRestTopPad);
     const technologyProgress = clamp((scrollY - transferStart) / (transferEnd - transferStart), 0, 1);
-    const journeyTop = monitorJourney.getBoundingClientRect().top + scrollY;
-    // Zoom into the monitor starts right at the rest position (no dead zone),
-    // but the monitor page itself is only revealed once the sticky journey has
-    // reached the top of the viewport, so it never appears mid-scroll.
-    const portalStart = transferEnd;
-    const revealLeadRange = Math.max(0, (journeyTop - portalStart) / 0.9);
-    const portalEnd = portalStart + Math.max(
-      window.innerHeight * 0.9,
-      revealLeadRange + window.innerHeight * 0.05,
-    );
-    const monitorZoomProgress = clamp((scrollY - portalStart) / Math.max(1, portalEnd - portalStart), 0, 1);
-    const pageReveal = smooth(clamp((monitorZoomProgress - 0.9) / 0.08, 0, 1));
-    // Experience (SELECTED WORKS) page: takes over right after the CAPABILITIES
-    // monitor screen. The experience page is the second sticky child, so it
-    // parks at the top of the viewport at 1.0vh; fade it in from there and the
-    // monitor screen fades out in the same window (crossfade, no dead scroll).
-    const experienceStart = journeyTop + window.innerHeight * 1.0;
-    const experienceEnd   = journeyTop + window.innerHeight * 1.7;
-    const experienceProgress = smooth(clamp((scrollY - experienceStart) / Math.max(1, experienceEnd - experienceStart), 0, 1));
     const source = slot.getBoundingClientRect();
     const aboutRect = about.getBoundingClientRect();
     const aboutSectionProgress = clamp(-aboutRect.top / Math.max(1, aboutRect.height), 0, 1);
@@ -114,7 +91,6 @@
     const aboutLeft = isCompact ? grid.left + (grid.width - aboutWidth) / 2 : grid.left;
     const aboutTopPosition = isCompact ? grid.top - aboutHeight - 18 : grid.top + 8;
     const aboutCenterX = aboutLeft + aboutWidth / 2;
-    const aboutCenterY = aboutTopPosition + aboutHeight / 2;
     const technologyCenterX = technologyRect.left + technologyRect.width / 2;
     // Locked resting pose: the on-screen centre of the section 03 dock at the
     // exact scroll position where the workstation parks (scrollY === transferEnd).
@@ -125,11 +101,18 @@
     const technologyWidth = Math.max(180, technologyRect.width * 0.96);
     const technologyHeight = Math.max(180, technologyRect.height * 0.94);
     const aboutScale = Math.min(aboutWidth / source.width, aboutHeight / source.height);
+    // Dua kolom: teks di bawah meja diberi jarak setinggi gambar aslinya, jadi pusatnya
+    // dihitung dari tinggi itu juga, bukan dari kotak maksimumnya.
+    const aboutCenterY = aboutTopPosition + (isCompact ? aboutHeight : source.height * aboutScale) / 2;
     const technologyScale = Math.min(technologyWidth / source.width, technologyHeight / source.height);
 
     let centerX;
     let centerY;
     let scale;
+    let stageClip = "";
+    let stageOpacity = 1;
+    // HP dan tablet: jalur lurus ke Tech Stack melintas di atas tab About, jadi dipecah dua.
+    const isStacked = window.innerWidth <= 900;
     if (scrollY < transferStart) {
       const progress = smooth(aboutPositionProgress);
       const sourceCenterX = source.left + source.width / 2;
@@ -142,24 +125,73 @@
       centerX = aboutCenterX + (restCenterX - aboutCenterX) * progress;
       centerY = aboutCenterY + (restCenterY - aboutCenterY) * progress;
       scale = aboutScale + (technologyScale - aboutScale) * progress;
+      if (isStacked && technologyProgress < 1) {
+        // Ikut tergulir keluar bersama About, lalu masuk lagi bersama dock Tech Stack.
+        const sinceExit = -(aboutCenterY + (source.height * aboutScale) / 2);
+        const leaving = sinceExit < 0;
+        centerX = leaving ? aboutCenterX : restCenterX;
+        centerY = leaving ? aboutCenterY : technologyRect.top + technologyRect.height / 2;
+        scale = leaving ? aboutScale : technologyScale;
+        stageOpacity = leaving ? 1 : clamp(sinceExit / 120, 0, 1);
+      }
+      // Setelah sampai, workstation DIPAKU di viewport selama stage tech stack
+      // tergulir: teks di atasnya pergi ke atas, PC tinggal di tempatnya dan
+      // mengecil sedikit saat logo tech stack muncul di atas monitornya.
       if (technologyProgress === 1) {
-        // Zoom completes exactly as the monitor page starts to reveal, so the
-        // camera keeps moving the whole way without a static pause.
-        const zoom = smooth(clamp(monitorZoomProgress / 0.9, 0, 1));
-        const fullScreenScale = window.innerWidth / source.width * (isCompact ? 0.98 : 1.02);
-        // Interpolate toward the fullscreen framing STARTING FROM the locked
-        // rest pose. With zoom === 0 every term is a no-op, so the workstation
-        // holds its resting position exactly and never snaps/jumps (or drifts
-        // with the page) when the zoom phase begins.
-        centerX += (window.innerWidth / 2 - centerX) * zoom;
-        centerY += (window.innerHeight * (0.52 - 0.02 * zoom) - centerY) * zoom;
-        scale += (fullScreenScale - scale) * zoom;
+        const pin = clamp(window.keyboardTechPinProgress || 0, 0, 1);
+        scale *= 1 - (window.keyboardTechShrink || 0);
+        // Park by the STAGE's own drawn height, not by the dock's: the dock is a
+        // page-box in the section while the workstation is a scaled fixed stage.
+        // The desk only fills the middle of that box — measured, the drawing stops
+        // ~17% above the stage's bottom edge — so the stage is allowed to hang that
+        // far past the viewport foot. That empty strip is transparent, so nothing
+        // visible is cut, and the desk itself lands on the bottom edge of the screen.
+        const stageH = source.height * scale;
+        // Measured at 1440x900: 0.17 leaves 0 px of air under the desk, 0.15 leaves
+        // 20 px. 0.145 targets ~45 px — visible breathing room without floating.
+        // Lalu dinaikkan 5% tinggi layar supaya meja dan kakinya tidak mepet tepi bawah.
+        const heldCenterY = window.innerHeight * 0.95 + stageH * 0.145 - stageH / 2;
+        const naturalCenterY = technologyRect.top + technologyRect.height / 2;
+        centerY = naturalCenterY + (heldCenterY - naturalCenterY) * Math.min(1, pin * 3);
+
+        // Lepas dari pin setelah rail tech stack habis. Selama track masih ada
+        // sisa, workstation dipaku supaya rail kanan bisa berganti tech tanpa
+        // PC-nya bergerak; begitu tech terakhir terpilih, PC ikut naik dengan
+        // halaman sehingga SELECTED WORKS mengambil alih scroll.
+        centerY -= release;
+        // Kanvas menggantung melewati tepi bawah layar. Bagian itu dipotong tepat
+        // di batas halaman supaya tidak menimpa kepala SELECTED WORKS.
+        if (release > 0) {
+          const stageBottom = centerY + (source.height * scale) / 2;
+          const overflow = Math.max(0, stageBottom - (window.innerHeight - release));
+          stageClip = `inset(0 0 ${overflow / scale}px 0)`;
+        }
       }
     }
 
     const workspaceHeight = `${source.height * aboutScale}px`;
     if (aboutGrid.style.getPropertyValue("--about-workspace-height") !== workspaceHeight) {
       aboutGrid.style.setProperty("--about-workspace-height", workspaceHeight);
+      requestUpdate();
+    }
+
+    // Full bleed by measurement, not by `100vw`, untuk SELECTED WORKS: halaman itu
+    // masih anak dari .technologies-inner yang punya padding kiri, jadi lebarnya
+    // harus dilepas ke lebar viewport yang sebenarnya.
+    // Full bleed: geser section sampai tepi kirinya tepat di 0 dan lebarnya
+    // sama dengan viewport. Jangan pakai rect.left atau offsetLeft sebagai
+    // angka absolut — keduanya sudah MEMUAT margin-left yang kita set sendiri,
+    // jadi hasilnya berayun (54 → 0 → 54). Koreksi inkremental konvergen:
+    // margin baru = margin lama - sisa offset.
+    const viewportWidth = document.documentElement.clientWidth;
+    const bleedLeft = experiencePage.getBoundingClientRect().left;
+    if (viewportWidth !== fullBleedWidth) {
+      fullBleedWidth = viewportWidth;
+      experiencePage.style.width = `${viewportWidth}px`;
+    }
+    if (Math.abs(bleedLeft) > 0.5) {
+      const currentMargin = parseFloat(getComputedStyle(experiencePage).marginLeft) || 0;
+      experiencePage.style.marginLeft = `${currentMargin - bleedLeft}px`;
       requestUpdate();
     }
 
@@ -174,60 +206,11 @@
       stage.style.height = `${stageHeight}px`;
     }
     stage.style.transform = `scale(${scale})`;
-    stage.style.opacity = String(1 - pageReveal);
-    stage.style.visibility = monitorZoomProgress >= 0.98 ? "hidden" : "visible";
-    // ── CAPABILITIES menutup seperti layar monitor dengan bingkai PC ──────────
-    const monitorExitFade = experienceProgress;
-    const exitSmooth      = smooth(clamp(monitorExitFade, 0, 1));
-
-    // Skala berkurang → layar "menyusut masuk ke bingkai"
-    const exitScale  = 1 - exitSmooth * 0.13;
-    // Border-radius bertambah → sudut bingkai monitor PC muncul
-    const exitRadius = Math.round(exitSmooth * 22);
-    // Box-shadow berlapis → bingkai / bezel monitor
-    const bIn  = Math.round(exitSmooth * 5);
-    const bOut = Math.round(exitSmooth * 22);
-    const bezelFrame = exitSmooth > 0.02
-      ? `0 0 0 ${bIn}px #090e08, 0 0 0 ${bOut}px #182616, 0 0 0 ${bOut + 4}px #0e190d, 0 30px 100px rgba(0,0,0,.85)`
-      : '';
-    // Opacity tertunda: konten tetap jelas selagi bezel terbentuk,
-    // baru memudar di 62% terakhir transisi
-    const opacityPhase = smooth(clamp((monitorExitFade - 0.38) / 0.62, 0, 1));
-
-    // Paksa z-index lewat JS agar CAPABILITIES selalu di atas SELECTED WORKS
-    monitorPage.style.zIndex     = '3';
-    experiencePage.style.zIndex  = '2';
-
-    monitorPage.style.transform    = `perspective(1200px) translate3d(0, 0, 0) scale(${exitScale})`;
-    monitorPage.style.borderRadius = exitRadius > 0 ? `${exitRadius}px` : '';
-    monitorPage.style.boxShadow    = bezelFrame;
-    // Indikator bezel bawah muncul saat monitor menutup
-    monitorPage.style.setProperty('--monitor-bezel-indicator',
-      String(smooth(clamp(monitorExitFade * 2.5, 0, 1))));
-    monitorPage.style.opacity      = String(pageReveal * (1 - opacityPhase));
-    monitorPage.style.visibility   = (monitorZoomProgress < 0.9 || experienceProgress >= 0.98) ? "hidden" : "visible";
-    // Bersihkan efek bezel setelah transisi selesai
-    if (experienceProgress >= 0.98) {
-      monitorPage.style.borderRadius = '';
-      monitorPage.style.boxShadow    = '';
-      monitorPage.style.removeProperty('--monitor-bezel-indicator');
-    }
-    monitorPage.style.pointerEvents = (monitorZoomProgress >= 0.98 && experienceProgress < 0.55) ? "auto" : "none";
-    monitorPage.inert = monitorZoomProgress < 0.98 || experienceProgress >= 0.55;
-    monitorPage.setAttribute("aria-hidden", String(monitorPage.inert));
-
-    // ── SELECTED WORKS naik dari belakang saat monitor menutup ───────────────
-    const experienceReveal = smooth(clamp(experienceProgress / 0.55, 0, 1));
-    // Mulai lebih kecil & lebih jauh ke bawah → kesan "dari balik layar"
-    const experienceScale  = 0.88 + 0.12 * experienceReveal;
-    const experienceY      = (1 - experienceReveal) * 55;
-
-    experiencePage.style.opacity    = String(experienceReveal);
-    experiencePage.style.transform  = `perspective(1200px) translate3d(0, ${experienceY}px, 0) scale(${experienceScale})`;
-    experiencePage.style.visibility = experienceProgress <= 0.01 ? "hidden" : "visible";
-    experiencePage.style.pointerEvents = experienceProgress >= 0.55 ? "auto" : "none";
-    experiencePage.inert = experienceProgress < 0.55;
-    experiencePage.setAttribute("aria-hidden", String(experiencePage.inert));
+    // Workstation menempel pada dock-nya lalu ikut tergulir: tanpa zoom, tidak ada
+    // lagi panggung yang dipaku di viewport sementara halaman lain menimpanya.
+    stage.style.opacity = String(stageOpacity);
+    stage.style.clipPath = stageClip;
+    stage.style.visibility = "visible";
     stage.classList.toggle("in-about", aboutProgress >= 0.84 && scrollY < transferStart);
     stage.classList.toggle("in-technology", technologyProgress >= 0.96);
     document.body.classList.toggle("keyboard-about-arrived", aboutProgress >= 0.84);
@@ -236,8 +219,6 @@
     window.keyboardTravelProgress = aboutPositionProgress;
     window.keyboardTechnologyProgress = technologyProgress;
     window.keyboardAboutSectionProgress = aboutSectionProgress;
-    window.keyboardMonitorZoomProgress = monitorZoomProgress;
-    window.keyboardExperienceProgress = experienceProgress;
 
     if (fallbackBoard) {
       const rotationProgress = scrollY < transferStart ? aboutPositionProgress : 1 + technologyProgress;
